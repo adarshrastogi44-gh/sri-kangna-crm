@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 import { Hidden } from '../salesLock';
-import { Badge, Empty, ErrorBox, Loading, Modal } from '../components';
-import { customerMap, fetchAll, fmtDate, inr, loadProducts, monthKey, must, parseItems, today, addDays , isReturnLine, returnName } from '../utils';
+import { Badge, Empty, ErrorBox, Loading, Modal, MonthPicker } from '../components';
+import { customerMap, fetchAll, fmtDate, inr, loadProducts, monthKey, monthLabel, monthRange, must, parseItems, today, addDays , isReturnLine, returnName } from '../utils';
 
 // Every sold line from all bills: { name, qty, rate, date, bill, customer }
 function soldLines(bills, cmap) {
@@ -19,12 +19,13 @@ function soldLines(bills, cmap) {
   });
   return out;
 }
-const PERIODS = [['all', 'All time'], ['month', 'This month'], ['30', 'Last 30 days'], ['today', 'Today']];
+const PERIODS = [['all', 'All time'], ['month', 'This month'], ['pick', 'By month'], ['30', 'Last 30 days'], ['today', 'Today']];
 const periodStart = (p) => (p === 'today' ? today() : p === 'month' ? `${monthKey()}-01` : p === '30' ? addDays(-29) : '');
 
 export default function Items() {
   const [sales, setSales] = useState(null);
   const [period, setPeriod] = useState('all');
+  const [pickMonth, setPickMonth] = useState(monthKey());
   const [openItem, setOpenItem] = useState(null);
   const [list, setList] = useState(null);
   const [err, setErr] = useState(null);
@@ -37,8 +38,10 @@ export default function Items() {
     Promise.all([fetchAll(() => supabase.from('bills').select('id,customer_id,bill_date,items')), customerMap()])
       .then(([bills, cmap]) => setSales(soldLines(bills, cmap))).catch(() => setSales([]));
   }, [tick]);
-  const from = periodStart(period);
-  const inPeriod = (sales || []).filter((x) => !from || x.date >= from);
+  // 'By month': only bills dated inside the chosen month
+  const [from, to] = period === 'pick' ? monthRange(pickMonth) : [periodStart(period), ''];
+  const inPeriod = (sales || []).filter((x) => (!from || x.date >= from) && (!to || x.date < to));
+  const periodName = period === 'pick' ? monthLabel(pickMonth) : PERIODS.find(([k]) => k === period)[1];
   const sold = inPeriod.reduce((g, x) => { (g[x.key] ||= { pcs: 0, amt: 0, last: '' }); g[x.key].pcs += x.qty; g[x.key].amt += x.qty * x.rate; if (!x.ret && x.date > g[x.key].last) g[x.key].last = x.date; return g; }, {});
   const soldOf = (name) => sold[name.trim().toLowerCase()] || { pcs: 0, amt: 0, last: '' };
 
@@ -70,6 +73,7 @@ export default function Items() {
       <div className="toolbar">
         <input className="search rent-search" placeholder="Search items or category…" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="tabs">{PERIODS.map(([k, l]) => <button key={k} className={period === k ? 'active' : ''} onClick={() => setPeriod(k)}>{l}</button>)}</div>
+        {period === 'pick' && <MonthPicker value={pickMonth} onChange={setPickMonth} />}
       </div>
       <p className="muted small">Pcs sold are counted from your bills. Click an item to see when it was sold and to whom.</p>
       {!list ? <Loading /> : (
@@ -93,7 +97,7 @@ export default function Items() {
                 </tbody>
               ))}
               <tbody>
-                <tr className="total-row"><td><b>Total · all {ql ? 'matching ' : ''}items</b></td><td className="num"><b>{listTotal.pcs}</b> <span className="muted small">pcs</span></td><td className="num hide-sm"><b><Hidden>{inr(listTotal.amt)}</Hidden></b></td><td colSpan="3" className="hide-sm" /></tr>
+                <tr className="total-row"><td><b>Total · all {ql ? 'matching ' : ''}items</b> <span className="muted small">· {periodName}</span></td><td className="num"><b>{listTotal.pcs}</b> <span className="muted small">pcs</span></td><td className="num hide-sm"><b><Hidden>{inr(listTotal.amt)}</Hidden></b></td><td colSpan="3" className="hide-sm" /></tr>
                 {!ql && (other.pcs !== 0 || other.amt !== 0) && <>
                   <tr className="muted-row"><td>Items typed on bills (not in this list)</td><td className="num">{other.pcs} <span className="muted small">pcs</span></td><td className="num hide-sm"><Hidden dots="●●●">{inr(other.amt)}</Hidden></td><td colSpan="3" className="hide-sm" /></tr>
                   <tr className="total-row grand"><td><b>Grand total · all items sold</b></td><td className="num"><b>{listTotal.pcs + other.pcs}</b> <span className="muted small">pcs</span></td><td className="num hide-sm"><b><Hidden>{inr(listTotal.amt + other.amt)}</Hidden></b></td><td colSpan="3" className="hide-sm" /></tr>
@@ -105,7 +109,7 @@ export default function Items() {
       )}
       {openItem && (
         <Modal title={`${openItem.name} — sales`} onClose={() => setOpenItem(null)}>
-          <ItemSales item={openItem} lines={inPeriod.filter((x) => x.key === openItem.name.trim().toLowerCase())} period={PERIODS.find(([k]) => k === period)[1]} />
+          <ItemSales item={openItem} lines={inPeriod.filter((x) => x.key === openItem.name.trim().toLowerCase())} period={periodName} />
         </Modal>
       )}
       {edit && <Modal title={edit.id ? 'Edit item' : 'New item'} onClose={() => setEdit(null)}><ItemForm item={edit} cats={[...new Set((list || []).map((p) => p.category).filter(Boolean))].sort()} onSaved={done} onCancel={() => setEdit(null)} /></Modal>}
