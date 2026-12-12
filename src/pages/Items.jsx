@@ -47,6 +47,12 @@ export default function Items() {
   const groups = Object.entries(shown.reduce((g, p) => { const k = p.category || 'Other'; (g[k] ||= []).push(p); return g; }, {}))
     .sort(([x], [y]) => (x === 'Other') - (y === 'Other') || x.localeCompare(y));
   const done = () => { setEdit(null); setTick((t) => t + 1); };
+  // Totals for the bottom of the table
+  const sumOf = (items) => items.reduce((t, p) => { const x = soldOf(p.name); return { pcs: t.pcs + x.pcs, amt: t.amt + x.amt }; }, { pcs: 0, amt: 0 });
+  const listTotal = sumOf(shown);
+  const listed = new Set((list || []).map((p) => p.name.trim().toLowerCase()));
+  // sales of items typed by hand on bills (not in the item list), e.g. "Add an item that's not in the list"
+  const other = Object.entries(sold).filter(([k]) => !listed.has(k)).reduce((t, [, x]) => ({ pcs: t.pcs + x.pcs, amt: t.amt + x.amt }), { pcs: 0, amt: 0 });
 
   return (
     <>
@@ -73,7 +79,7 @@ export default function Items() {
               <thead><tr><th>Item</th><th className="num">Pcs sold</th><th className="num hide-sm">Sale value</th><th className="hide-sm">Last sold</th><th>Status</th><th></th></tr></thead>
               {groups.map(([cat, items]) => (
                 <tbody key={cat}>
-                  <tr className="group-row"><td colSpan="6">{cat} <span className="muted">· {items.length} items · {items.reduce((t, p) => t + soldOf(p.name).pcs, 0)} pcs sold</span></td></tr>
+                  <tr className="group-row"><td>{cat} <span className="muted">· {items.length} items</span></td><td className="num">{sumOf(items).pcs} <span className="muted small">pcs</span></td><td className="num hide-sm"><Hidden dots="●●●">{inr(sumOf(items).amt)}</Hidden></td><td colSpan="3" className="hide-sm" /></tr>
                   {items.map((p) => (
                     <tr key={p.id} className="click" onClick={() => setOpenItem(p)}>
                       <td><strong>{p.name}</strong></td>
@@ -86,6 +92,13 @@ export default function Items() {
                   ))}
                 </tbody>
               ))}
+              <tbody>
+                <tr className="total-row"><td><b>Total · all {ql ? 'matching ' : ''}items</b></td><td className="num"><b>{listTotal.pcs}</b> <span className="muted small">pcs</span></td><td className="num hide-sm"><b><Hidden>{inr(listTotal.amt)}</Hidden></b></td><td colSpan="3" className="hide-sm" /></tr>
+                {!ql && (other.pcs !== 0 || other.amt !== 0) && <>
+                  <tr className="muted-row"><td>Items typed on bills (not in this list)</td><td className="num">{other.pcs} <span className="muted small">pcs</span></td><td className="num hide-sm"><Hidden dots="●●●">{inr(other.amt)}</Hidden></td><td colSpan="3" className="hide-sm" /></tr>
+                  <tr className="total-row grand"><td><b>Grand total · all items sold</b></td><td className="num"><b>{listTotal.pcs + other.pcs}</b> <span className="muted small">pcs</span></td><td className="num hide-sm"><b><Hidden>{inr(listTotal.amt + other.amt)}</Hidden></b></td><td colSpan="3" className="hide-sm" /></tr>
+                </>}
+              </tbody>
             </table>
           )}
         </section>
