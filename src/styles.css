@@ -777,3 +777,4 @@ tr.ret-row td { color: #9a4b00; }
 tr.muted-row td { color: #7a6b70; font-size: 14px; }
 tr.total-row.grand td { background: #fdeef4; }
 tr.group-row td { background: #fff5f8; font-weight: 700; color: #8a1d45; }
+.rs-pieces { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 8px; margin: 3px 0; font-size: 11px; }

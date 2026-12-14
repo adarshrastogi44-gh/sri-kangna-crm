@@ -62,3 +62,5 @@ where r.customer_id is null
 
 -- 5) Pieces in the jewellery box (rent)
 alter table public.rentals add column if not exists pieces integer;
+alter table public.rentals add column if not exists piece_list text;
+alter table public.rentals add column if not exists custom_note text;

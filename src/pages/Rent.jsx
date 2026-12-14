@@ -66,6 +66,49 @@ function ColourPicker({ value, onChange, extra = [] }) {
     </div>
   );
 }
+// ---------- Pieces going in the box ----------
+const PIECES = ['Necklace', 'Long set', 'Earrings', 'Mangtika with layer', 'Mangtika without layer', 'Nath', 'Chapka', '2 Ring', 'Hathphool'];
+const PIECE_KEY = 'sk-rent-pieces';
+const savedPieces = () => { try { return JSON.parse(localStorage.getItem(PIECE_KEY) || '[]'); } catch { return []; } };
+export const pieceArr = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
+// how many pieces a ticked name counts as ("2 Ring" = 2)
+const pieceCount = (n) => { const m = /^(\d+)\s/.exec(n); return m ? Number(m[1]) : 1; };
+function PiecePicker({ value, onChange }) {
+  const [mine, setMine] = useState(savedPieces);
+  const [adding, setAdding] = useState(false);
+  const [txt, setTxt] = useState('');
+  const picked = pieceArr(value);
+  const all = [...new Set([...PIECES, ...mine, ...picked])];
+  const emit = (list) => onChange(list.join(', '), list.reduce((t, n) => t + pieceCount(n), 0));
+  const toggle = (n) => emit(picked.includes(n) ? picked.filter((x) => x !== n) : [...all.filter((x) => x === n || picked.includes(x))]);
+  const add = () => {
+    const t = txt.trim().replace(/,/g, ' ');
+    if (t) {
+      if (!all.some((x) => x.toLowerCase() === t.toLowerCase())) { const next = [...mine, t]; setMine(next); try { localStorage.setItem(PIECE_KEY, JSON.stringify(next)); } catch { /* ignore */ } }
+      const name = all.find((x) => x.toLowerCase() === t.toLowerCase()) || t;
+      if (!picked.includes(name)) emit([...picked, name]);
+    }
+    setTxt(''); setAdding(false);
+  };
+  return (
+    <div className="field piece-pick">
+      <span className="field-label">Pieces in the box {picked.length > 0 && <b className="colour-picked">· {picked.length} ticked</b>}</span>
+      <div className="colour-pick">
+        {all.map((n) => (
+          <button type="button" key={n} className={`chip ${picked.includes(n) ? 'on' : ''}`} onClick={() => toggle(n)}>{picked.includes(n) ? '✓ ' : ''}{n}</button>
+        ))}
+        {adding ? (
+          <span className="colour-add">
+            <input autoFocus value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="Other piece"
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } if (e.key === 'Escape') setAdding(false); }} />
+            <button type="button" className="btn small primary" onClick={add}>Add</button>
+          </span>
+        ) : <button type="button" className="chip add-chip" onClick={() => setAdding(true)}>+ Add piece</button>}
+      </div>
+    </div>
+  );
+}
+
 const OPEN_KEY = 'sk-rent-open';
 export const openRentLater = (id) => { try { sessionStorage.setItem(OPEN_KEY, id); } catch { /* ignore */ } };
 
@@ -209,7 +252,7 @@ function RentDetail({ r, onBack, onChanged, onDeleted, onEdit }) {
           <Row k="Mobile 1" v={r.mob1 && <a href={`tel:${r.mob1}`}>{r.mob1}</a>} />
           <Row k="Mobile 2" v={r.mob2 && <a href={`tel:${r.mob2}`}>{r.mob2}</a>} />
           {r.mob1 && <a className="btn wa-btn small" style={{ marginTop: 8 }} target="_blank" rel="noreferrer"
-            href={`https://wa.me/91${r.mob1.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(`Hi ${r.name}, your jewellery booking ${rentNo(r)} (set ${r.set_code}${r.pieces ? `, ${r.pieces} pcs` : ''}) at Sri Kangna:\nDelivery: ${d8(r.dod)} ${t12(r.dod_time)}\nReturn: ${d8(r.dor)} ${t12(r.dor_time)}\nBalance: ${inr(rentBalance(r))} · Security: ${inr(r.security)}\nThank you!`)}`}>Send details on WhatsApp</a>}
+            href={`https://wa.me/91${r.mob1.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(`Hi ${r.name}, your jewellery booking ${rentNo(r)} (set ${r.set_code}${r.pieces ? `, ${r.pieces} pcs` : ''}) at Sri Kangna:${r.piece_list ? `\nPieces: ${r.piece_list}` : ''}${r.custom_note ? `\nCustomisation: ${r.custom_note}` : ''}\nDelivery: ${d8(r.dod)} ${t12(r.dod_time)}\nReturn: ${d8(r.dor)} ${t12(r.dor_time)}\nBalance: ${inr(rentBalance(r))} · Security: ${inr(r.security)}\nThank you!`)}`}>Send details on WhatsApp</a>}
         </section>
         <section className="card">
           <h2>Booking</h2>
@@ -218,6 +261,8 @@ function RentDetail({ r, onBack, onChanged, onDeleted, onEdit }) {
           <Row k="Booked for" v={r.booked_for} />
           <Row k="Set code" v={r.set_code} />
           <Row k="Pieces in the box" v={r.pieces ? `${r.pieces} pcs` : ''} />
+          <Row k="Pieces" v={r.piece_list} />
+          <Row k="Customisation" v={r.custom_note} />
           <Row k="Colour" v={r.colour} />
           <Row k="Note" v={r.note} />
         </section>
@@ -279,7 +324,7 @@ function RentEditor({ r, nextNo, user, onBack, onSaved }) {
 function RentForm({ r, user, onSaved, onCancel, onChange }) {
   const [f, setF] = useState({
     book_date: r?.book_date || today(), booked_for: r?.booked_for || '', name: r?.name || '', address: r?.address || '',
-    mob1: r?.mob1 || '', mob2: r?.mob2 || '', set_code: r?.set_code || '', pieces: r?.pieces ?? '', colour: r?.colour || '',
+    mob1: r?.mob1 || '', mob2: r?.mob2 || '', set_code: r?.set_code || '', pieces: r?.pieces ?? '', piece_list: r?.piece_list || '', custom_note: r?.custom_note || '', colour: r?.colour || '',
     dod: r?.dod || '', dod_time: r?.dod_time?.slice(0, 5) || '', dor: r?.dor || '', dor_time: r?.dor_time?.slice(0, 5) || '',
     rate: r?.rate ?? '', advance: r?.advance ?? '', security: r?.security ?? '', note: r?.note || '',
   });
@@ -300,7 +345,7 @@ function RentForm({ r, user, onSaved, onCancel, onChange }) {
         rate: Number(f.rate || 0), advance: Number(f.advance || 0), security: Number(f.security || 0),
         dod_time: f.dod_time || null, dor_time: f.dor_time || null,
         pieces: f.pieces === '' || f.pieces == null ? null : Math.max(0, Math.round(Number(f.pieces))),
-        ...Object.fromEntries(['booked_for', 'address', 'mob2', 'colour', 'note'].map((k) => [k, f[k].trim() || null])),
+        ...Object.fromEntries(['booked_for', 'address', 'mob2', 'colour', 'note', 'piece_list', 'custom_note'].map((k) => [k, f[k].trim() || null])),
       };
       // 1) the mobile number is added to Customers (or the existing customer is used)
       const cust = await ensureCustomer({ name: row.name, phone: row.mob1, address: row.address, note: 'From jewellery rent booking' });
@@ -308,7 +353,7 @@ function RentForm({ r, user, onSaved, onCancel, onChange }) {
       const write = (x) => (r ? supabase.from('rentals').update(x).eq('id', r.id).select().single() : supabase.from('rentals').insert(x).select().single());
       let res = await write({ ...row, ...extra });
       let piecesMissing = false;
-      if (res.error && /pieces/.test(res.error.message || '')) { piecesMissing = true; delete row.pieces; res = await write({ ...row, ...extra }); }
+      if (res.error && /pieces|piece_list|custom_note/.test(res.error.message || '')) { piecesMissing = true; delete row.pieces; delete row.piece_list; delete row.custom_note; res = await write({ ...row, ...extra }); }
       let linked = true;
       if (res.error && /customer_id|adv_mode|bill_id/.test(res.error.message || '')) { linked = false; res = await write(row); }
       if (res.error) throw res.error;
@@ -324,7 +369,7 @@ function RentForm({ r, user, onSaved, onCancel, onChange }) {
           if (!u.error) saved = u.data;
         }
       }
-      if (piecesMissing) alert('Booking saved without the number of pieces. Run rent-pieces.sql once in Supabase → SQL Editor to save pieces.');
+      if (piecesMissing) alert('Booking saved without the pieces list / customisation note. Run rent-pieces.sql once in Supabase → SQL Editor to save them.');
       if (!linked) alert('Booking saved. To add the customer and the advance bill automatically, run booking-setup.sql once in Supabase → SQL Editor.');
       setBusy(false);
       onSaved(saved);
@@ -348,11 +393,13 @@ function RentForm({ r, user, onSaved, onCancel, onChange }) {
       <div className="rf-sec">Jewellery</div>
       <div className="grid2">
         <label>Set code<input value={f.set_code} onChange={(e) => setF({ ...f, set_code: e.target.value.toUpperCase() })} required placeholder="e.g. BR-104" /></label>
-        <label>Pieces in the box<input type="number" min="0" step="1" value={f.pieces} onChange={set('pieces')} placeholder="e.g. 7" /></label>
+        <label>No. of pieces (total)<input type="number" min="0" step="1" value={f.pieces} onChange={set('pieces')} placeholder="e.g. 7" /></label>
       </div>
       <div className="field"><span className="field-label">Colour {f.colour && <b className="colour-picked">· {f.colour}</b>}</span>
         <ColourPicker value={f.colour} onChange={(c) => setF({ ...f, colour: c })} extra={[r?.colour]} />
       </div>
+      <PiecePicker value={f.piece_list} onChange={(v, count) => setF((x) => ({ ...x, piece_list: v, pieces: count || x.pieces }))} />
+      <label>Customisation note<textarea rows={2} value={f.custom_note} onChange={set('custom_note')} placeholder="e.g. necklace length shortened, add extra layer in mangtika, pink stones instead of green" /></label>
       <div className="rf-sec">Delivery &amp; return</div>
       <div className="grid2">
         <label>DOD – date of delivery<div className="rf-dt"><DateInput value={f.dod} onChange={(v) => setF({ ...f, dod: v })} required /><input type="time" value={f.dod_time} onChange={set('dod_time')} /></div></label>
@@ -425,6 +472,8 @@ export function RentSlip({ r, shop }) {
       <div className="t-hr" />
       <div className="t-row"><span><b>Set code:</b> {r.set_code}</span><span><b>Colour:</b> {r.colour || '—'}</span></div>
       {r.pieces ? <div className="t-row"><b>Pieces in the box</b><b>{r.pieces} pcs</b></div> : null}
+      {pieceArr(r.piece_list).length > 0 && <div className="rs-pieces">{pieceArr(r.piece_list).map((n) => <div key={n}>☐ {n}</div>)}</div>}
+      {r.custom_note && <div><b>Customisation:</b> {r.custom_note}</div>}
       {r.note && <div><b>Note:</b> {r.note}</div>}
       <div className="rs-box">
         <div className="t-row"><b>Delivery (DOD)</b><span>{d8(r.dod)} {t12(r.dod_time)}</span></div>
